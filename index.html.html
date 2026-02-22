@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+  <title>Hartă PLZ Germania</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Segoe UI', sans-serif; background: #1a1a2e; color: #eee; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ---- HEADER ---- */
+    #header {
+      background: #16213e;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      border-bottom: 2px solid #0f3460;
+      flex-shrink: 0;
+    }
+    #header h1 { font-size: 0.95rem; color: #e94560; white-space: nowrap; }
+
+    /* ---- INPUT ROW ---- */
+    #input-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+      align-items: stretch;
+    }
+
+    #plz-input {
+      flex: 1;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid #0f3460;
+      background: #0f3460;
+      color: #fff;
+      font-size: 1rem;
+      outline: none;
+      /* important for iOS */
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    #plz-input::placeholder { color: #888; }
+    #plz-input:focus { border-color: #e94560; }
+
+    /* ---- BULK PASTE AREA ---- */
+    #bulk-toggle {
+      background: transparent;
+      border: 1px solid #4fc3f7;
+      color: #4fc3f7;
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 0.8rem;
+      font-weight: bold;
+      cursor: pointer;
+      white-space: nowrap;
+      -webkit-appearance: none;
+    }
+    #bulk-toggle:hover { background: #4fc3f722; }
+
+    #bulk-area {
+      display: none;
+      width: 100%;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #bulk-area.visible { display: flex; }
+    #bulk-textarea {
+      width: 100%;
+      height: 90px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #0f3460;
+      background: #0a0a1e;
+      color: #fff;
+      font-size: 0.88rem;
+      resize: vertical;
+      outline: none;
+      -webkit-appearance: none;
+    }
+    #bulk-textarea:focus { border-color: #e94560; }
+    #bulk-textarea::placeholder { color: #555; }
+    #bulk-add-btn {
+      align-self: flex-end;
+      padding: 9px 20px;
+      background: #4fc3f7;
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      font-weight: bold;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    #bulk-add-btn:disabled { background: #555; color: #999; cursor: not-allowed; }
+
+    /* ---- COLOR ---- */
+    #color-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      flex-wrap: wrap;
+    }
+    #color-row label { font-size: 0.78rem; color: #aaa; }
+    #color-pick {
+      width: 36px; height: 36px;
+      border: 2px solid #0f3460;
+      border-radius: 8px;
+      cursor: pointer;
+      background: none;
+      padding: 2px;
+      -webkit-appearance: none;
+    }
+    #swatches { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .swatch {
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.15s, border-color 0.15s;
+      flex-shrink: 0;
+    }
+    .swatch:hover, .swatch:active { transform: scale(1.2); }
+    .swatch.active { border-color: #fff; transform: scale(1.15); }
+
+    /* ---- BUTTONS ---- */
+    .btn {
+      padding: 10px 14px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: bold;
+      transition: all 0.2s;
+      white-space: nowrap;
+      -webkit-appearance: none;
+    }
+    #add-btn { background: #e94560; color: white; padding: 11px 18px; }
+    #add-btn:active { background: #c73652; }
+    #add-btn:disabled { background: #555; cursor: not-allowed; }
+    #fit-btn { background: transparent; color: #4fc3f7; border: 1px solid #4fc3f7; }
+    #fit-btn:active { background: #4fc3f722; }
+    #clear-btn { background: transparent; color: #aaa; border: 1px solid #444; }
+    #clear-btn:active { background: #ffffff11; }
+
+    #btn-row { display: flex; gap: 8px; width: 100%; }
+
+    /* ---- STATUS ---- */
+    #status { font-size: 0.78rem; color: #aaa; width: 100%; }
+
+    /* ---- PROGRESS ---- */
+    #progress-wrap { background: #0d0d1a; height: 4px; display: none; flex-shrink: 0; }
+    #progress-bar { height: 4px; background: #e94560; width: 0%; transition: width 0.3s; }
+
+    /* ---- TAGS ---- */
+    #tags {
+      background: #13103a;
+      padding: 7px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      max-height: 70px;
+      overflow-y: auto;
+      align-items: flex-start;
+      border-bottom: 1px solid #0f3460;
+      min-height: 34px;
+      flex-shrink: 0;
+      -webkit-overflow-scrolling: touch;
+    }
+    .tag {
+      background: #1a2a4a;
+      border-radius: 20px;
+      padding: 3px 9px 3px 10px;
+      font-size: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: #fff;
+      border: 1px solid #2a3a5a;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .remove {
+      cursor: pointer;
+      color: #e94560;
+      font-weight: bold;
+      font-size: 1rem;
+      line-height: 1;
+      margin-left: 2px;
+      padding: 2px 4px; /* bigger tap target on mobile */
+    }
+    #tags-empty { color: #444; font-size: 0.78rem; font-style: italic; align-self: center; }
+
+    /* ---- MAP ---- */
+    #map { flex: 1; min-height: 0; }
+
+    /* ---- LOADING OVERLAY ---- */
+    #loading-overlay {
+      position: fixed; inset: 0;
+      background: #1a1a2eee;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 16px;
+      z-index: 9999;
+    }
+    #loading-overlay.hidden { display: none; }
+    #loading-text { font-size: 1rem; color: #eee; text-align: center; padding: 0 20px; }
+    #loading-sub { font-size: 0.82rem; color: #aaa; }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 4px solid #0f3460;
+      border-top-color: #e94560;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-bar-wrap { width: 240px; height: 6px; background: #0f3460; border-radius: 3px; overflow: hidden; }
+    #loading-bar { height: 100%; background: #e94560; width: 0%; transition: width 0.3s; border-radius: 3px; }
+
+    .leaflet-popup-content-wrapper { background: #16213e; color: #eee; border: 1px solid #e94560; border-radius: 8px; }
+    .leaflet-popup-tip { background: #16213e; }
+
+    /* ---- MOBILE ADJUSTMENTS ---- */
+    @media (max-width: 600px) {
+      #header { padding: 8px 10px; gap: 7px; }
+      #header h1 { font-size: 0.85rem; }
+      #add-btn { padding: 11px 14px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading-overlay" class="hidden">
+  <div class="spinner"></div>
+  <div id="loading-text">Se reîncarcă codurile poștale salvate...</div>
+  <div id="loading-bar-wrap"><div id="loading-bar"></div></div>
+  <div id="loading-sub"></div>
+</div>
+
+<div id="header">
+  <h1>🗺️ PLZ Germania</h1>
+
+  <!-- Single input row -->
+  <div id="input-row">
+    <input id="plz-input" type="text" inputmode="numeric" pattern="[0-9]*"
+      placeholder="Cod poștal (ex: 99084)..." maxlength="5"/>
+    <button class="btn" id="add-btn" onclick="addPLZFromInput()">Adaugă</button>
+    <button id="bulk-toggle" onclick="toggleBulk()" title="Adaugă mai multe odată">⊞ Bulk</button>
+  </div>
+
+  <!-- Bulk paste area -->
+  <div id="bulk-area">
+    <textarea id="bulk-textarea"
+      placeholder="Lipește (paste) coduri poștale din Excel sau scrie câte unul pe linie:&#10;99084&#10;99085&#10;99086&#10;..."></textarea>
+    <button id="bulk-add-btn" onclick="addBulk()">▶ Adaugă toate</button>
+  </div>
+
+  <!-- Color row -->
+  <div id="color-row">
+    <label>Culoare:</label>
+    <input type="color" id="color-pick" value="#e94560"/>
+    <div id="swatches">
+      <div class="swatch active" style="background:#e94560" onclick="setSwatch(this,'#e94560')"></div>
+      <div class="swatch" style="background:#f5a623" onclick="setSwatch(this,'#f5a623')"></div>
+      <div class="swatch" style="background:#4fc3f7" onclick="setSwatch(this,'#4fc3f7')"></div>
+      <div class="swatch" style="background:#81c784" onclick="setSwatch(this,'#81c784')"></div>
+      <div class="swatch" style="background:#ce93d8" onclick="setSwatch(this,'#ce93d8')"></div>
+      <div class="swatch" style="background:#fff176" onclick="setSwatch(this,'#fff176')"></div>
+      <div class="swatch" style="background:#ff8a65" onclick="setSwatch(this,'#ff8a65')"></div>
+      <div class="swatch" style="background:#80cbc4" onclick="setSwatch(this,'#80cbc4')"></div>
+    </div>
+  </div>
+
+  <!-- Buttons -->
+  <div id="btn-row">
+    <button class="btn" id="fit-btn" onclick="fitAll()">⊕ Centrează</button>
+    <button class="btn" id="clear-btn" onclick="clearAll()">✕ Șterge tot</button>
+  </div>
+
+  <span id="status">Introdu un cod poștal sau folosește Bulk pentru mai multe.</span>
+</div>
+
+<div id="progress-wrap"><div id="progress-bar"></div></div>
+
+<div id="tags">
+  <span id="tags-empty">Niciun cod poștal adăugat încă.</span>
+</div>
+
+<div id="map"></div>
+
+<script>
+const STORAGE_KEY = 'plz_harta_v2';
+
+const map = L.map('map', { zoomControl: true }).setView([51.0, 10.8], 7);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap', maxZoom: 18
+}).addTo(map);
+
+// Fix map size on iOS after layout
+setTimeout(() => map.invalidateSize(), 300);
+window.addEventListener('resize', () => map.invalidateSize());
+
+let layers = {};
+let isLoading = false;
+
+// ---- Color ----
+const colorPick = document.getElementById('color-pick');
+colorPick.addEventListener('input', () => {
+  document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+});
+function setSwatch(el, color) {
+  document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+  el.classList.add('active');
+  colorPick.value = color;
+}
+function getColor() { return colorPick.value; }
+
+// ---- Bulk toggle ----
+function toggleBulk() {
+  const area = document.getElementById('bulk-area');
+  const btn = document.getElementById('bulk-toggle');
+  const visible = area.classList.toggle('visible');
+  btn.style.background = visible ? '#4fc3f744' : 'transparent';
+  if (visible) document.getElementById('bulk-textarea').focus();
+  setTimeout(() => map.invalidateSize(), 200);
+}
+
+// ---- Status ----
+function setStatus(msg, err = false) {
+  const s = document.getElementById('status');
+  s.textContent = msg;
+  s.style.color = err ? '#e94560' : '#aaa';
+}
+
+function setProgress(pct) {
+  const wrap = document.getElementById('progress-wrap');
+  const bar = document.getElementById('progress-bar');
+  if (pct === null) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  bar.style.width = pct + '%';
+}
+
+// ---- Storage ----
+function saveToStorage() {
+  const data = Object.entries(layers).map(([plz, v]) => ({ plz, color: v.color }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+function loadFromStorage() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+  catch { return []; }
+}
+
+// ---- Fetch ----
+async function fetchPLZ(plz) {
+  const url = `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(plz)}&countrycodes=de&format=geojson&polygon_geojson=1&limit=5`;
+  const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const geojson = await res.json();
+  if (!geojson.features?.length) return null;
+  const polys = geojson.features.filter(f =>
+    f.geometry?.type === 'Polygon' || f.geometry?.type === 'MultiPolygon'
+  );
+  return polys.length ? { type: 'FeatureCollection', features: polys } : null;
+}
+
+// ---- Add layer ----
+function addLayerToMap(plz, geojson, color) {
+  const layer = L.geoJSON(geojson, {
+    style: { color, weight: 2.5, opacity: 1, fillColor: color, fillOpacity: 0.22 },
+    onEachFeature: (feature, lyr) => {
+      const name = ((feature.properties || {}).display_name || '').split(',')[0];
+      lyr.bindPopup(`<b>PLZ: ${plz}</b>${name ? '<br>' + name : ''}`);
+      lyr.on('mouseover', () => lyr.setStyle({ fillOpacity: 0.5, weight: 3.5 }));
+      lyr.on('mouseout',  () => lyr.setStyle({ fillOpacity: 0.22, weight: 2.5 }));
+    }
+  }).addTo(map);
+  layers[plz] = { layer, color };
+
+  document.getElementById('tags-empty').style.display = 'none';
+  if (!document.getElementById('tag-' + plz)) {
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.id = 'tag-' + plz;
+    tag.innerHTML = `<span class="dot" style="background:${color}"></span>${plz}<span class="remove" onclick="removePLZ('${plz}')">×</span>`;
+    document.getElementById('tags').appendChild(tag);
+  }
+}
+
+// ---- Parse PLZ list (handles Excel paste, spaces, commas, newlines) ----
+function parsePLZList(raw) {
+  return [...new Set(
+    raw.split(/[\n\r\t,;\ ]+/)
+       .map(s => s.trim())
+       .filter(s => /^\d{3,5}$/.test(s))
+  )];
+}
+
+// ---- Add single from input ----
+async function addPLZFromInput() {
+  const input = document.getElementById('plz-input');
+  const raw = input.value.trim();
+  if (!raw) { setStatus('Introdu un cod poștal!', true); return; }
+
+  const list = parsePLZList(raw);
+  if (list.length === 0) { setStatus('Cod poștal invalid!', true); return; }
+
+  input.value = '';
+  await processList(list, getColor());
+}
+
+// ---- Add bulk ----
+async function addBulk() {
+  const ta = document.getElementById('bulk-textarea');
+  const raw = ta.value.trim();
+  if (!raw) { setStatus('Textarea este goală!', true); return; }
+
+  const list = parsePLZList(raw);
+  if (list.length === 0) { setStatus('Nu am găsit coduri poștale valide!', true); return; }
+
+  ta.value = '';
+  toggleBulk();
+  await processList(list, getColor());
+}
+
+// ---- Process a list of PLZ ----
+async function processList(list, color) {
+  if (isLoading) return;
+  isLoading = true;
+
+  const toFetch = list.filter(plz => !layers[plz]);
+  const alreadyThere = list.length - toFetch.length;
+
+  if (toFetch.length === 0) {
+    setStatus(`Toate codurile sunt deja pe hartă!`, true);
+    isLoading = false;
+    return;
+  }
+
+  document.getElementById('add-btn').disabled = true;
+  document.getElementById('bulk-add-btn').disabled = true;
+  setProgress(0);
+
+  let done = 0, failed = [];
+
+  for (const plz of toFetch) {
+    setStatus(`⏳ ${done + 1}/${toFetch.length} — PLZ ${plz}...`);
+    try {
+      const geojson = await fetchPLZ(plz);
+      if (geojson) addLayerToMap(plz, geojson, color);
+      else failed.push(plz);
+    } catch { failed.push(plz); }
+    done++;
+    setProgress(Math.round(done / toFetch.length * 100));
+    if (toFetch.length > 1) await new Promise(r => setTimeout(r, 350));
+  }
+
+  saveToStorage();
+  setProgress(null);
+  fitAll();
+
+  let msg = `✓ ${done - failed.length} adăugate`;
+  if (alreadyThere > 0) msg += `, ${alreadyThere} existau deja`;
+  if (failed.length > 0) msg += `. Negăsite: ${failed.join(', ')}`;
+  setStatus(msg, failed.length > 0);
+
+  document.getElementById('add-btn').disabled = false;
+  document.getElementById('bulk-add-btn').disabled = false;
+  isLoading = false;
+}
+
+// ---- Remove ----
+function removePLZ(plz) {
+  if (!layers[plz]) return;
+  map.removeLayer(layers[plz].layer);
+  delete layers[plz];
+  document.getElementById('tag-' + plz)?.remove();
+  if (!Object.keys(layers).length)
+    document.getElementById('tags-empty').style.display = 'inline';
+  saveToStorage();
+  setStatus(`PLZ ${plz} eliminat.`);
+}
+
+// ---- Fit all ----
+function fitAll() {
+  const keys = Object.keys(layers);
+  if (!keys.length) return;
+  let bounds = null;
+  keys.forEach(plz => {
+    const b = layers[plz].layer.getBounds();
+    bounds = bounds ? bounds.extend(b) : b;
+  });
+  if (bounds) map.fitBounds(bounds, { padding: [30, 30] });
+}
+
+// ---- Clear all ----
+function clearAll() {
+  if (!confirm('Ștergi toate codurile poștale și din memorie?')) return;
+  Object.keys(layers).forEach(plz => {
+    map.removeLayer(layers[plz].layer);
+    document.getElementById('tag-' + plz)?.remove();
+  });
+  layers = {};
+  localStorage.removeItem(STORAGE_KEY);
+  document.getElementById('tags-empty').style.display = 'inline';
+  setStatus('Toate zonele șterse.');
+}
+
+// ---- Enter key ----
+document.getElementById('plz-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addPLZFromInput();
+});
+
+// ---- Restore saved ----
+async function restoreFromStorage() {
+  const saved = loadFromStorage();
+  if (!saved.length) return;
+
+  const overlay = document.getElementById('loading-overlay');
+  const bar = document.getElementById('loading-bar');
+  const sub = document.getElementById('loading-sub');
+  overlay.classList.remove('hidden');
+
+  let done = 0;
+  for (const { plz, color } of saved) {
+    sub.textContent = `${done}/${saved.length} — PLZ ${plz}`;
+    try {
+      const geojson = await fetchPLZ(plz);
+      if (geojson) addLayerToMap(plz, geojson, color);
+    } catch {}
+    done++;
+    bar.style.width = Math.round(done / saved.length * 100) + '%';
+    await new Promise(r => setTimeout(r, 350));
+  }
+
+  overlay.classList.add('hidden');
+  fitAll();
+  setStatus(`✓ ${done} coduri reîncărcate din memorie.`);
+}
+
+restoreFromStorage();
+</script>
+</body>
+</html>
